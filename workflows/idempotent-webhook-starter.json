@@ -1,0 +1,78 @@
+{
+  "name": "DynoNode Starter — Idempotent Webhook Ingress Gate (PostgreSQL)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "idempotent-order-hook",
+        "responseMode": "onReceived"
+      },
+      "name": "Webhook_Ingress",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        220,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "INSERT INTO public.webhook_idempotency_claims (event_key, source) VALUES ($1, $2) ON CONFLICT (event_key) DO NOTHING RETURNING event_key;",
+        "options": {
+          "queryReplacement": "={{ [$json.body.event_id || $execution.id, \"stripe_or_crm\"] }}"
+        }
+      },
+      "name": "Claim_Event_Atomically",
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.5,
+      "position": [
+        460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "string": [
+            {
+              "value1": "={{ $json.event_key }}",
+              "operation": "isNotEmpty"
+            }
+          ]
+        }
+      },
+      "name": "Only_First_Delivery_Passes",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        700,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Webhook_Ingress": {
+      "main": [
+        [
+          {
+            "node": "Claim_Event_Atomically",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Claim_Event_Atomically": {
+      "main": [
+        [
+          {
+            "node": "Only_First_Delivery_Passes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  }
+}
